@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FIXIT - Admin Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-slate-100">
+    <div id="app"></div>
+
+    <script>
+        // ==================== STATE MANAGEMENT ====================
+        let currentPage = 'login';
+        let isLoggedIn = false;
+        let currentAdmin = null;
+
+        // Admin credentials (in production, use real authentication)
+        const adminCredentials = [
+            { email: 'admin@fixit.com', password: 'admin123', name: 'Admin User' },
+            { email: 'manager@fixit.com', password: 'manager123', name: 'City Manager' },
+        ];
+
+        // Mock data
+        const mockReports = [
+            { id: 'FX-14307', category: 'flooding', severity: 'urgent', status: 'in_progress', lat: 31.7746, lng: -74.0343, address: 'Corner of Union & 3rd', desc: 'Standing water blocking storm drain', time: Date.now() - 3600000, reporter: 'Kumar', votes: 12 },
+            { id: 'FX-59079', category: 'garbage', severity: 'medium', status: 'in_review', lat: 31.7850, lng: -74.0200, address: '42 Elm St, Riverside', desc: 'Overflowing bin, uncollected for a week', time: Date.now() - 86400000, reporter: 'Sarah', votes: 8 },
+            { id: 'FX-22887', category: 'pothole', severity: 'urgent', status: 'in_progress', lat: 31.7650, lng: -74.0500, address: '118 5th Ave, Downtown', desc: 'Deep pothole spanning both lanes', time: Date.now() - 172800000, reporter: 'Mike', votes: 15 },
+            { id: 'FX-52114', category: 'streetlight', severity: 'low', status: 'submitted', lat: 31.7900, lng: -74.0100, address: '5th Block, Maple Terrace', desc: 'Streetlight flickering all night', time: Date.now() - 345600000, reporter: 'Alex', votes: 5 },
+            { id: 'FX-65825', category: 'graffiti', severity: 'low', status: 'resolved', lat: 31.7550, lng: -74.0400, address: '210 Willow Ave, Community Center', desc: 'Graffiti tag on community center wall', time: Date.now() - 777600000, reporter: 'Jordan', votes: 3 },
+            { id: 'FX-73456', category: 'flooding', severity: 'medium', status: 'in_progress', lat: 31.7800, lng: -74.0250, address: 'Park Ave & Main', desc: 'Drainage issue near park entrance', time: Date.now() - 7200000, reporter: 'Emma', votes: 20 },
+        ];
+
+        const categoryColors = {
+            pothole: '#E8590C',
+            garbage: '#3C7A5C',
+            streetlight: '#F0B429',
+            flooding: '#6B5B95',
+            graffiti: '#C1392B',
+        };
+
+        const categoryIcons = {
+            pothole: '🕳️',
+            garbage: '🗑️',
+            streetlight: '💡',
+            flooding: '💧',
+            graffiti: '🎨',
+        };
+
+        const statusLabels = {
+            submitted: { label: 'SUBMITTED', bg: 'bg-gray-100', text: 'text-gray-800' },
+            in_review: { label: 'IN REVIEW', bg: 'bg-yellow-100', text: 'text-yellow-800' },
+            in_progress: { label: 'IN PROGRESS', bg: 'bg-blue-100', text: 'text-blue-800' },
+            resolved: { label: 'RESOLVED', bg: 'bg-green-100', text: 'text-green-800' },
+        };
+
+        let reports = [...mockReports];
+        let filterStatus = 'all';
+        let filterCategory = 'all';
+
+        // ==================== AUTHENTICATION FUNCTIONS ====================
+        function handleLogin(email, password) {
+            const admin = adminCredentials.find(a => a.email === email && a.password === password);
+            
+            if (admin) {
+                isLoggedIn = true;
+                currentAdmin = admin;
+                currentPage = 'dashboard';
+                
+                // Store in localStorage (optional)
+                localStorage.setItem('adminToken', JSON.stringify({ email: admin.email, name: admin.name }));
+                
+                render();
+            } else {
+                alert('❌ Invalid email or password. Try:\n\nEmail: admin@fixit.com\nPassword: admin123\n\nor\n\nEmail: manager@fixit.com\nPassword: manager123');
+            }
+        }
+
+        function handleLogout() {
+            isLoggedIn = false;
+            currentAdmin = null;
+            currentPage = 'login';
+            localStorage.removeItem('adminToken');
+            render();
+        }
+
+        // ==================== UTILITY FUNCTIONS ====================
+        function timeAgo(timestamp) {
+            const seconds = Math.floor((Date.now() - timestamp) / 1000);
+            if (seconds < 60) return 'just now';
+            if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+            if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+            return `${Math.floor(seconds / 86400)}d ago`;
+        }
+
+        function getFilteredReports() {
+            return reports.filter(r => {
+                const statusMatch = filterStatus === 'all' || r.status === filterStatus;
+                const categoryMatch = filterCategory === 'all' || r.category === filterCategory;
+                return statusMatch && categoryMatch;
+            });
+        }
+
+        function updateReportStatus(reportId, newStatus) {
+            const report = reports.find(r => r.id === reportId);
+            if (report) {
+                report.status = newStatus;
+                render();
+                alert(`✅ Report ${reportId} updated to ${newStatus}`);
+            }
+        }
+
+        function getStats() {
+            return {
+                total: reports.length,
+                active: reports.filter(r => ['submitted', 'in_review', 'in_progress'].includes(r.status)).length,
+                resolved: reports.filter(r => r.status === 'resolved').length,
+                communityVotes: reports.reduce((sum, r) => sum + r.votes, 0),
+            };
+        }
+
+        // ==================== RENDER FUNCTIONS ====================
+        function renderLogin() {
+            return `
+                <!-- Login Page -->
+                <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-white to-blue-50 px-4">
+                    <div class="w-full max-w-md">
+                        <!-- Logo & Title -->
+                        <div class="text-center mb-8">
+                            <div class="flex justify-center mb-4">
+                                <div class="w-16 h-16 bg-gradient-to-br from-orange-500 to-orange-600 rounded-2xl flex items-center justify-center shadow-lg">
+                                    <span class="text-white font-bold text-2xl">FIXIT</span>
+                                </div>
+                            </div>
+                            <h1 class="text-3xl font-bold text-slate-900 mb-2">FIXIT Admin</h1>
+                            <p class="text-slate-600">Civic Issue Management System</p>
+                        </div>
+
+                        <!-- Login Card -->
+                        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 p-8 mb-6">
+                            <form id="loginForm" class="space-y-5">
+                                <!-- Email Input -->
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-2">📧 Email Address</label>
+                                    <input 
+                                        type="email" 
+                                        id="email" 
+                                        placeholder="admin@fixit.com"
+                                        class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+                                        required
+                                    >
+                                </div>
+
+                                <!-- Password Input -->
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-2">🔐 Password</label>
+                                    <input 
+                                        type="password" 
+                                        id="password" 
+                                        placeholder="Enter your password"
+                                        class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+                                        required
+                                    >
+                                </div>
+
+                                <!-- Remember Me -->
+                                <div class="flex items-center">
+                                    <input 
+                                        type="checkbox" 
+                                        id="remember"
+                                        class="w-4 h-4 text-orange-500 border-slate-300 rounded focus:ring-orange-500"
+                                    >
+                                    <label for="remember" class="ml-2 text-sm text-slate-700">Remember me</label>
+                                </div>
+
+                                <!-- Login Button -->
+                                <button 
+                                    type="button"
+                                    onclick="handleLoginClick()"
+                                    class="w-full bg-gradient-to-r from-orange-500 to-orange-600 text-white font-semibold py-3 px-4 rounded-lg hover:shadow-lg transition transform hover:scale-105"
+                                >
+                                    🔓 Sign In
+                                </button>
+                            </form>
+
+                            <!-- Divider -->
+                            <div class="relative my-6">
+                                <div class="absolute inset-0 flex items-center">
+                                    <div class="w-full border-t border-slate-300"></div>
+                                </div>
+                                <div class="relative flex justify-center text-sm">
+                                    <span class="px-2 bg-white text-slate-500">Demo Credentials</span>
+                                </div>
+                            </div>
+
+                            <!-- Demo Accounts -->
+                            <div class="space-y-3 text-sm">
+                                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                    <p class="font-medium text-blue-900 mb-1">👤 Admin Account</p>
+                                    <p class="text-blue-800">Email: <code class="bg-white px-2 py-1 rounded">admin@fixit.com</code></p>
+                                    <p class="text-blue-800">Password: <code class="bg-white px-2 py-1 rounded">admin123</code></p>
+                                </div>
+                                <div class="bg-green-50 border border-green-200 rounded-lg p-3">
+                                    <p class="font-medium text-green-900 mb-1">👨‍💼 Manager Account</p>
+                                    <p class="text-green-800">Email: <code class="bg-white px-2 py-1 rounded">manager@fixit.com</code></p>
+                                    <p class="text-green-800">Password: <code class="bg-white px-2 py-1 rounded">manager123</code></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="text-center text-sm text-slate-600">
+                            <p>🔒 Secure Admin Panel | FIXIT © 2024</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderDashboard() {
+            const filteredReports = getFilteredReports();
+            const stats = getStats();
+
+            return `
+                <!-- Header -->
+                <div class="sticky top-0 z-50 bg-white shadow-sm border-b border-slate-200">
+                    <div class="max-w-7xl mx-auto px-6 py-4">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 bg-gradient-to-br from-orange-500 to-orange-600 rounded-lg flex items-center justify-center">
+                                    <span class="text-white font-bold text-sm">FIXIT</span>
+                                </div>
+                                <h1 class="text-2xl font-bold text-slate-900">Civic Admin Dashboard</h1>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-8 h-8 bg-gradient-to-br from-orange-400 to-orange-500 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                                        ${currentAdmin.name.charAt(0)}
+                                    </div>
+                                    <span class="text-sm text-slate-700"><strong>${currentAdmin.name}</strong></span>
+                                </div>
+                                <button 
+                                    onclick="handleLogout()"
+                                    class="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition text-sm"
+                                >
+                                    🚪 Sign Out
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Content -->
+                <div class="max-w-7xl mx-auto px-6 py-8">
+                    <!-- Stats Overview -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+                        <div class="bg-white rounded-xl shadow-md p-5 border border-slate-100 hover:shadow-lg transition">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-slate-600 text-sm font-medium">Total Reports</p>
+                                    <p class="text-3xl font-bold text-slate-900 mt-2">${stats.total}</p>
+                                    <p class="text-xs text-green-600 mt-2">+12%</p>
+                                </div>
+                                <span class="text-2xl">📊</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl shadow-md p-5 border border-slate-100 hover:shadow-lg transition">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-slate-600 text-sm font-medium">Active</p>
+                                    <p class="text-3xl font-bold text-slate-900 mt-2">${stats.active}</p>
+                                    <p class="text-xs text-green-600 mt-2">+8%</p>
+                                </div>
+                                <span class="text-2xl">⚡</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl shadow-md p-5 border border-slate-100 hover:shadow-lg transition">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-slate-600 text-sm font-medium">Resolved</p>
+                                    <p class="text-3xl font-bold text-slate-900 mt-2">${stats.resolved}</p>
+                                    <p class="text-xs text-green-600 mt-2">+15%</p>
+                                </div>
+                                <span class="text-2xl">✅</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl shadow-md p-5 border border-slate-100 hover:shadow-lg transition">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-slate-600 text-sm font-medium">Avg Response</p>
+                                    <p class="text-3xl font-bold text-slate-900 mt-2">2.3h</p>
+                                    <p class="text-xs text-green-600 mt-2">-22%</p>
+                                </div>
+                                <span class="text-2xl">⏱️</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl shadow-md p-5 border border-slate-100 hover:shadow-lg transition">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-slate-600 text-sm font-medium">Community Votes</p>
+                                    <p class="text-3xl font-bold text-slate-900 mt-2">${stats.communityVotes}</p>
+                                    <p class="text-xs text-green-600 mt-2">+45%</p>
+                                </div>
+                                <span class="text-2xl">👍</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Filters & Reports -->
+                    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                        <!-- Sidebar Filters -->
+                        <div class="lg:col-span-1 bg-white rounded-xl shadow-md p-6 border border-slate-100 h-fit">
+                            <h3 class="font-semibold text-slate-900 mb-4">🔍 Filters</h3>
+                            
+                            <div class="mb-6">
+                                <label class="block text-sm font-medium text-slate-700 mb-2">Status</label>
+                                <select id="statusFilter" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm">
+                                    <option value="all">All Status</option>
+                                    <option value="submitted">Submitted</option>
+                                    <option value="in_review">In Review</option>
+                                    <option value="in_progress">In Progress</option>
+                                    <option value="resolved">Resolved</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-6">
+                                <label class="block text-sm font-medium text-slate-700 mb-2">Category</label>
+                                <select id="categoryFilter" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm">
+                                    <option value="all">All Categories</option>
+                                    <option value="pothole">🕳️ Pothole</option>
+                                    <option value="garbage">🗑️ Garbage</option>
+                                    <option value="streetlight">💡 Streetlight</option>
+                                    <option value="flooding">💧 Flooding</option>
+                                    <option value="graffiti">🎨 Graffiti</option>
+                                </select>
+                            </div>
+
+                            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                <p class="text-sm text-blue-900"><strong>${filteredReports.length}</strong> reports match filters</p>
+                            </div>
+                        </div>
+
+                        <!-- Reports List -->
+                        <div class="lg:col-span-3 bg-white rounded-xl shadow-md border border-slate-100 overflow-hidden">
+                            <div class="border-b border-slate-200 px-6 py-4 bg-slate-50 flex items-center justify-between">
+                                <h3 class="font-semibold text-slate-900">📍 Live Reports</h3>
+                                <span class="text-xs bg-orange-100 text-orange-800 px-3 py-1 rounded-full font-medium">${filteredReports.length} Reports</span>
+                            </div>
+
+                            <div class="divide-y divide-slate-200 max-h-96 overflow-y-auto">
+                                ${filteredReports.length === 0 
+                                    ? '<div class="p-8 text-center text-slate-500"><p>No reports match your filters</p></div>'
+                                    : filteredReports.map(report => `
+                                        <div class="p-4 hover:bg-slate-50 transition border-l-4" style="border-left-color: ${categoryColors[report.category]}">
+                                            <div class="flex items-start justify-between gap-4">
+                                                <div class="flex-1">
+                                                    <div class="flex items-center gap-3 mb-2">
+                                                        <span class="text-2xl">${categoryIcons[report.category]}</span>
+                                                        <div>
+                                                            <p class="font-semibold text-slate-900 text-sm">${report.id}</p>
+                                                            <p class="text-xs text-slate-600">${report.address}</p>
+                                                        </div>
+                                                        <span class="${statusLabels[report.status].bg} ${statusLabels[report.status].text} ml-auto px-3 py-1 rounded-full text-xs font-medium">
+                                                            ${statusLabels[report.status].label}
+                                                        </span>
+                                                    </div>
+                                                    <p class="text-sm text-slate-700 mb-2">${report.desc}</p>
+                                                    <div class="flex items-center gap-4 text-xs text-slate-500 flex-wrap">
+                                                        <span>🎯 <strong>${report.severity.toUpperCase()}</strong></span>
+                                                        <span>👤 ${report.reporter}</span>
+                                                        <span>👍 ${report.votes} votes</span>
+                                                        <span>⏰ ${timeAgo(report.time)}</span>
+                                                    </div>
+                                                </div>
+                                                <select class="status-update px-2 py-1 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500" data-id="${report.id}">
+                                                    <option value="submitted" ${report.status === 'submitted' ? 'selected' : ''}>Submitted</option>
+                                                    <option value="in_review" ${report.status === 'in_review' ? 'selected' : ''}>In Review</option>
+                                                    <option value="in_progress" ${report.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
+                                                    <option value="resolved" ${report.status === 'resolved' ? 'selected' : ''}>Resolved</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    `).join('')
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function render() {
+            const app = document.getElementById('app');
+            
+            if (!isLoggedIn) {
+                app.innerHTML = renderLogin();
+                
+                // Add event listener for login form
+                setTimeout(() => {
+                    const form = document.getElementById('loginForm');
+                    if (form) {
+                        form.addEventListener('keypress', (e) => {
+                            if (e.key === 'Enter') {
+                                handleLoginClick();
+                            }
+                        });
+                    }
+                }, 0);
+            } else {
+                app.innerHTML = renderDashboard();
+                
+                // Add event listeners for dashboard
+                setTimeout(() => {
+                    document.getElementById('statusFilter')?.addEventListener('change', (e) => {
+                        filterStatus = e.target.value;
+                        render();
+                    });
+
+                    document.getElementById('categoryFilter')?.addEventListener('change', (e) => {
+                        filterCategory = e.target.value;
+                        render();
+                    });
+
+                    document.querySelectorAll('.status-update').forEach(select => {
+                        select.addEventListener('change', (e) => {
+                            updateReportStatus(e.target.dataset.id, e.target.value);
+                        });
+                    });
+                }, 0);
+            }
+        }
+
+        function handleLoginClick() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                alert('❌ Please enter email and password');
+                return;
+            }
+
+            handleLogin(email, password);
+        }
+
+        // Check if user was previously logged in
+        function checkExistingLogin() {
+            const token = localStorage.getItem('adminToken');
+            if (token) {
+                try {
+                    const user = JSON.parse(token);
+                    // In production, verify token with backend
+                    const admin = adminCredentials.find(a => a.email === user.email);
+                    if (admin) {
+                        isLoggedIn = true;
+                        currentAdmin = admin;
+                        currentPage = 'dashboard';
+                    }
+                } catch (e) {
+                    localStorage.removeItem('adminToken');
+                }
+            }
+        }
+
+        // Initial setup
+        checkExistingLogin();
+        render();
+    </script>
+</body>
+</html>
