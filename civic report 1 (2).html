@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+<title>Fixit — Civic Issue Reporting</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --asphalt:       #1A1B18;
+    --asphalt-2:     #24261F;
+    --paper:         #F2EFE6;
+    --paper-dim:     #E4E0D2;
+    --safety-orange: #E8590C;
+    --safety-orange-dim: #C64C0A;
+    --caution-yellow:#F0B429;
+    --utility-green: #3C7A5C;
+    --steel:         #8C8C82;
+    --steel-dark:    #55564E;
+    --danger:        #C1392B;
+
+    --font-display: 'Oswald', sans-serif;
+    --font-body: 'IBM Plex Sans', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+
+    --radius: 3px;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    font-family: var(--font-body);
+    background: #0E0F0D;
+    color: var(--paper);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding: 24px 0;
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(232,89,12,0.06), transparent 40%),
+      radial-gradient(circle at 80% 80%, rgba(60,122,92,0.06), transparent 40%);
+  }
+
+  /* ---------- Phone frame ---------- */
+  .device{
+    width: 412px;
+    max-width: 96vw;
+    height: 860px;
+    max-height: 94vh;
+    background: var(--asphalt);
+    border-radius: 34px;
+    border: 1px solid #000;
+    box-shadow: 0 0 0 8px #0A0A09, 0 30px 60px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.03);
+    position:relative;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+  }
+  .status-bar{
+    height:34px;
+    flex:none;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 0 24px;
+    font-family: var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.5px;
+    color: rgba(242,239,230,0.6);
+  }
+
+  .screen{
+    flex:1;
+    position:relative;
+    overflow:hidden;
+    background: var(--asphalt);
+  }
+
+  /* ---------- Top app bar ---------- */
+  .appbar{
+    padding: 6px 18px 14px;
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    flex:none;
+  }
+  .brand{
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight:600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--paper);
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .brand .dot{
+    width:9px;height:9px;border-radius:50%;
+    background: var(--safety-orange);
+    box-shadow: 0 0 0 3px rgba(232,89,12,0.22);
+  }
+  .brand small{
+    font-family: var(--font-mono);
+    font-size:10px;
+    color: var(--steel);
+    font-weight:400;
+    letter-spacing:1px;
+    margin-left:2px;
+  }
+
+  /* ---------- Tab views ---------- */
+  .view{ position:absolute; inset:0; display:none; flex-direction:column; }
+  .view.active{ display:flex; }
+
+  /* ================= MAP VIEW ================= */
+  #view-map .map-wrap{ flex:1; position:relative; }
+  #map{ position:absolute; inset:0; }
+
+  .map-search{
+    position:absolute; top:12px; left:14px; right:14px; z-index:600;
+  }
+  .search-bar{
+    display:flex; align-items:center; gap:8px;
+    background: rgba(26,27,24,0.9); backdrop-filter: blur(6px);
+    border: 1px solid rgba(242,239,230,0.18);
+    border-radius: 22px; padding: 10px 14px;
+  }
+  .search-bar svg{ width:15px; height:15px; color: var(--steel); flex:none; }
+  .search-bar input{
+    flex:1; background:none; border:none; outline:none; color:var(--paper);
+    font-family: var(--font-body); font-size:13px;
+  }
+  .search-bar input::placeholder{ color: var(--steel); }
+  .search-clear{ width:18px; height:18px; border-radius:50%; background:rgba(242,239,230,0.15); display:none; align-items:center; justify-content:center; cursor:pointer; flex:none; }
+  .search-clear.show{ display:flex; }
+  .search-clear svg{ width:9px; height:9px; }
+  .search-dropdown{
+    margin-top:6px; background: rgba(26,27,24,0.96); backdrop-filter: blur(6px);
+    border: 1px solid rgba(242,239,230,0.14); border-radius: 12px; overflow:hidden;
+    display:none; max-height:220px; overflow-y:auto;
+  }
+  .search-dropdown.show{ display:block; }
+  .search-result{
+    display:flex; align-items:flex-start; gap:9px; padding:11px 13px;
+    border-bottom:1px solid rgba(242,239,230,0.06); cursor:pointer; font-size:12.5px; line-height:1.4;
+  }
+  .search-result:last-child{ border-bottom:none; }
+  .search-result svg{ width:13px; height:13px; color:var(--safety-orange); flex:none; margin-top:2px; }
+  .search-result .sr-main{ font-family:var(--font-body); color:var(--paper); }
+  .search-result .sr-sub{ font-family:var(--font-mono); font-size:9.5px; color:var(--steel); margin-top:2px; text-transform:uppercase; letter-spacing:0.3px; }
+  .search-empty{ padding:14px; text-align:center; font-family:var(--font-mono); font-size:11px; color:var(--steel); text-transform:uppercase; letter-spacing:0.5px; }
+
+  .filter-row{
+    position:absolute; top:66px; left:0; right:0;
+    display:flex; gap:8px; padding: 0 14px;
+    overflow-x:auto; z-index:500;
+    scrollbar-width:none;
+  }
+  .filter-row::-webkit-scrollbar{ display:none; }
+  .chip{
+    flex:none;
+    font-family: var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.3px;
+    text-transform:uppercase;
+    color: var(--paper);
+    background: rgba(26,27,24,0.85);
+    border: 1px solid rgba(242,239,230,0.18);
+    backdrop-filter: blur(6px);
+    padding: 7px 12px;
+    border-radius: 20px;
+    display:flex; align-items:center; gap:6px;
+    cursor:pointer;
+    user-select:none;
+    transition: all .15s ease;
+  }
+  .chip .sw{ width:8px; height:8px; border-radius:50%; flex:none; }
+  .chip.active{
+    background: var(--paper);
+    color: var(--asphalt);
+    border-color: var(--paper);
+  }
+
+  .locate-btn{
+    position:absolute; right:14px; bottom:190px; z-index:500;
+    width:40px; height:40px; border-radius:50%;
+    background: rgba(26,27,24,0.9);
+    border: 1px solid rgba(242,239,230,0.18);
+    color: var(--paper);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+
+  .fab{
+    position:absolute; right:16px; bottom:150px; z-index:500;
+    background: var(--safety-orange);
+    color: var(--asphalt);
+    font-family: var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+    font-weight:600;
+    font-size:13px;
+    border:none;
+    padding: 13px 18px 13px 15px;
+    border-radius: 30px;
+    display:flex; align-items:center; gap:8px;
+    box-shadow: 0 8px 20px rgba(232,89,12,0.4);
+    cursor:pointer;
+  }
+  .fab svg{ width:16px; height:16px; }
+
+  .bottom-sheet-peek{
+    position:absolute; left:0; right:0; bottom:0;
+    background: var(--paper);
+    border-radius: 16px 16px 0 0;
+    padding: 10px 16px 18px;
+    z-index:400;
+    box-shadow: 0 -6px 20px rgba(0,0,0,0.35);
+  }
+  .peek-handle{ width:36px; height:4px; border-radius:2px; background:var(--paper-dim); margin: 0 auto 10px; }
+  .peek-title{
+    font-family: var(--font-mono);
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:1px;
+    color: var(--steel-dark);
+    display:flex; justify-content:space-between;
+    margin-bottom:8px;
+  }
+  .peek-list{ display:flex; gap:10px; overflow-x:auto; scrollbar-width:none; }
+  .peek-list::-webkit-scrollbar{ display:none; }
+  .peek-card{
+    flex:none; width:132px;
+    background:#fff;
+    border-radius: var(--radius);
+    border: 1px solid rgba(0,0,0,0.08);
+    overflow:hidden;
+    cursor:pointer;
+    color: var(--asphalt);
+  }
+  .peek-card img{ width:100%; height:72px; object-fit:cover; display:block; background:var(--paper-dim); }
+  .peek-card .pc-body{ padding:7px 8px 9px; }
+  .peek-card .pc-cat{ font-family:var(--font-display); font-size:11px; text-transform:uppercase; font-weight:600; }
+  .peek-card .pc-meta{ font-family:var(--font-mono); font-size:9px; color:var(--steel-dark); margin-top:3px; }
+
+  /* map pin */
+  .pin{
+    width:30px; height:38px;
+    position:relative;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .pin-body{
+    width:26px; height:26px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    position:absolute; top:0; left:2px;
+    display:flex; align-items:center; justify-content:center;
+    border: 2px solid var(--asphalt);
+  }
+  .pin-body svg{ transform: rotate(45deg); width:13px; height:13px; }
+  .pin-ring{
+    position:absolute; bottom:0; left:9px;
+    width:12px; height:5px; border-radius:50%;
+    box-shadow: 0 0 0 2px var(--asphalt);
+  }
+
+  /* live "you are here" marker */
+  .you-marker{ width:22px; height:22px; position:relative; }
+  .you-marker .yp-pulse{
+    position:absolute; inset:0; border-radius:50%; background: rgba(58,124,197,0.35);
+    animation: yp-pulse 2.2s ease-out infinite;
+  }
+  .you-marker .yp-dot{
+    position:absolute; top:6px; left:6px; width:10px; height:10px; border-radius:50%;
+    background: #3A7CC5; border:2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.2);
+  }
+  @keyframes yp-pulse{ 0%{ transform:scale(0.4); opacity:0.9; } 100%{ transform:scale(2.2); opacity:0; } }
+
+  /* search result temp marker */
+  .search-marker{ width:26px; height:26px; }
+  .search-marker svg{ width:26px; height:26px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4)); }
+
+  /* ================= REPORT FLOW ================= */
+  #view-report{ background: var(--paper); color: var(--asphalt); }
+  .flow-header{
+    padding: 14px 18px 10px;
+    display:flex; align-items:center; gap:12px;
+    flex:none;
+    border-bottom: 1px solid rgba(0,0,0,0.08);
+  }
+  .icon-btn{
+    width:32px; height:32px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background: rgba(0,0,0,0.06);
+    border:none; cursor:pointer; color:var(--asphalt);
+    flex:none;
+  }
+  .flow-title{ font-family:var(--font-display); text-transform:uppercase; letter-spacing:0.5px; font-weight:600; font-size:15px; }
+  .step-track{ display:flex; gap:5px; margin-left:auto; }
+  .step-dot{ width:16px; height:3px; border-radius:2px; background: rgba(0,0,0,0.15); }
+  .step-dot.on{ background: var(--safety-orange); }
+
+  .flow-body{ flex:1; overflow-y:auto; padding: 18px 18px 100px; }
+  .flow-body::-webkit-scrollbar{ width:0; }
+  .step{ display:none; }
+  .step.active{ display:block; animation: rise .25s ease; }
+  @keyframes rise{ from{ opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
+
+  .eyebrow{
+    font-family:var(--font-mono); font-size:11px; text-transform:uppercase;
+    letter-spacing:1.5px; color: var(--safety-orange); font-weight:600; margin-bottom:6px;
+  }
+  .step h2{ font-family:var(--font-display); font-size:22px; text-transform:uppercase; letter-spacing:0.3px; margin-bottom:6px; line-height:1.15; }
+  .step p.sub{ color: var(--steel-dark); font-size:13px; margin-bottom:20px; line-height:1.5; }
+
+  .photo-well{
+    aspect-ratio: 4/3;
+    border-radius: var(--radius);
+    border: 2px dashed rgba(0,0,0,0.22);
+    background: repeating-linear-gradient(135deg, rgba(0,0,0,0.02) 0 10px, transparent 10px 20px);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:10px; color: var(--steel-dark);
+    cursor:pointer;
+    overflow:hidden;
+    position:relative;
+  }
+  .photo-well img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .photo-well .ph-label{ font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:1px; }
+  .photo-well input{ display:none; }
+  .retake{
+    position:absolute; bottom:10px; right:10px; z-index:2;
+    background: rgba(26,27,24,0.85); color:var(--paper);
+    font-family:var(--font-mono); font-size:10px; text-transform:uppercase;
+    padding:6px 10px; border-radius:20px; display:flex; align-items:center; gap:5px;
+  }
+
+  .gps-card{
+    background: var(--asphalt); color: var(--paper);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-top:16px;
+    display:flex; align-items:center; gap:12px;
+  }
+  .gps-icon{ width:38px; height:38px; border-radius:50%; background:rgba(232,89,12,0.18); color:var(--safety-orange); display:flex; align-items:center; justify-content:center; flex:none; }
+  .gps-coords{ font-family:var(--font-mono); font-size:13px; letter-spacing:0.3px; }
+  .gps-address{ font-size:12px; color:var(--paper); margin-top:3px; line-height:1.4; }
+  .gps-status{ font-size:11px; color: var(--steel); margin-top:2px; }
+  .gps-status.ok{ color:#7CC79A; }
+
+  .loc-search{ margin-top:14px; }
+  .loc-search .search-bar{ background:#fff; border:1.5px solid rgba(0,0,0,0.12); }
+  .loc-search .search-bar svg{ color: var(--steel-dark); }
+  .loc-search .search-bar input{ color: var(--asphalt); }
+  .loc-search .search-dropdown{ background:#fff; border:1px solid rgba(0,0,0,0.1); }
+  .loc-search .search-result{ border-bottom-color: rgba(0,0,0,0.06); }
+  .loc-search .search-result .sr-main{ color: var(--asphalt); }
+  .loc-search .search-result .sr-sub{ color: var(--steel-dark); }
+  .loc-search .search-empty{ color: var(--steel-dark); }
+
+  .mini-map{ height:150px; border-radius:var(--radius); overflow:hidden; margin-top:12px; border:1px solid rgba(0,0,0,0.1); position:relative; }
+  .mini-map .hint{
+    position:absolute; bottom:6px; left:0; right:0; text-align:center;
+    font-family:var(--font-mono); font-size:9px; text-transform:uppercase; letter-spacing:0.5px;
+    color:var(--steel-dark); background:rgba(242,239,230,0.85); padding:3px 0;
+  }
+
+  .cat-grid{ display:grid; grid-template-columns: repeat(3,1fr); gap:10px; }
+  .cat-btn{
+    background:#fff; border:1.5px solid rgba(0,0,0,0.1); border-radius: var(--radius);
+    padding: 14px 6px 10px; display:flex; flex-direction:column; align-items:center; gap:8px;
+    cursor:pointer; font-family:var(--font-display); font-size:11px; text-transform:uppercase; letter-spacing:0.3px;
+    color: var(--asphalt); text-align:center;
+  }
+  .cat-btn .ci{ width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+  .cat-btn.sel{ border-color: var(--asphalt); background: #fff; box-shadow: inset 0 0 0 1px var(--asphalt); }
+
+  .sev-row{ display:flex; gap:8px; margin-top:20px; }
+  .sev-btn{
+    flex:1; padding:10px 4px; text-align:center; border-radius:var(--radius);
+    border:1.5px solid rgba(0,0,0,0.1); background:#fff; cursor:pointer;
+    font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:0.5px;
+  }
+  .sev-btn.sel{ background: var(--asphalt); color:var(--paper); border-color:var(--asphalt); }
+
+  textarea, input[type=text]{
+    width:100%; font-family:var(--font-body); font-size:14px;
+    border:1.5px solid rgba(0,0,0,0.12); border-radius:var(--radius);
+    padding:12px; background:#fff; color:var(--asphalt); resize:none;
+  }
+  textarea:focus, input:focus{ outline:none; border-color: var(--asphalt); }
+  label.field-label{ display:block; font-family:var(--font-mono); font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--steel-dark); margin: 16px 0 6px; }
+  label.field-label:first-child{ margin-top:0; }
+
+  .review-photo{ width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:var(--radius); margin-bottom:14px; background:var(--paper-dim); }
+  .review-row{ display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid rgba(0,0,0,0.08); font-size:13px; }
+  .review-row .rl{ color:var(--steel-dark); font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:0.5px; }
+  .review-row .rv{ font-weight:600; text-align:right; max-width:60%; }
+
+  .flow-footer{
+    position:absolute; left:0; right:0; bottom:0;
+    padding: 14px 18px calc(16px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--paper) 60%, rgba(242,239,230,0));
+    display:flex; gap:10px;
+  }
+  .btn{
+    font-family: var(--font-display); text-transform:uppercase; letter-spacing:0.5px; font-weight:600;
+    font-size:14px; padding: 14px; border-radius: var(--radius); border:none; cursor:pointer;
+    flex:1; display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .btn-primary{ background: var(--safety-orange); color:#fff; }
+  .btn-primary:disabled{ background: #D8D2C0; color:#A7A192; cursor:not-allowed; }
+  .btn-ghost{ background: transparent; color: var(--asphalt); border:1.5px solid rgba(0,0,0,0.15); flex:0 0 auto; padding:14px 18px; }
+
+  /* ================= TICKET / CONFIRMATION ================= */
+  #view-confirm{ background: var(--asphalt); align-items:center; justify-content:center; padding:24px; }
+  .ticket{
+    background: var(--paper);
+    color: var(--asphalt);
+    width:100%;
+    border-radius: 6px;
+    position:relative;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    overflow:hidden;
+  }
+  .ticket-top{ padding: 22px 20px 16px; position:relative; }
+  .stamp{
+    position:absolute; top:18px; right:16px;
+    border: 2.5px solid var(--safety-orange); color: var(--safety-orange);
+    font-family: var(--font-display); font-size:12px; font-weight:700; letter-spacing:1.5px;
+    padding: 5px 10px; border-radius:4px; transform: rotate(8deg);
+    text-transform:uppercase;
+  }
+  .ticket-id{ font-family: var(--font-mono); font-size:11px; color:var(--steel-dark); letter-spacing:1px; }
+  .ticket-title{ font-family:var(--font-display); font-size:26px; text-transform:uppercase; margin-top:8px; line-height:1.1; max-width:75%; }
+  .ticket-photo{ width:100%; height:150px; object-fit:cover; background:var(--paper-dim); }
+  .perf{
+    height:0; border-top: 2px dashed rgba(0,0,0,0.25); position:relative; margin: 0 18px;
+  }
+  .perf::before, .perf::after{
+    content:''; position:absolute; top:-9px; width:18px; height:18px; border-radius:50%; background:var(--asphalt);
+  }
+  .perf::before{ left:-27px; } .perf::after{ right:-27px; }
+  .ticket-bottom{ padding: 16px 20px 22px; }
+  .tk-row{ display:flex; justify-content:space-between; padding:7px 0; font-size:12.5px; }
+  .tk-row .k{ font-family:var(--font-mono); color:var(--steel-dark); text-transform:uppercase; letter-spacing:0.5px; font-size:10.5px; }
+  .tk-row .v{ font-weight:600; font-family: var(--font-mono); }
+
+  .confirm-note{ text-align:center; color: var(--steel); font-size:12.5px; margin-top:18px; line-height:1.6; padding: 0 12px; }
+  .confirm-actions{ display:flex; gap:10px; width:100%; margin-top:22px; }
+
+  /* ================= TICKETS LIST ================= */
+  #view-tickets{ background: var(--paper); color:var(--asphalt); }
+  .tickets-scroll{ flex:1; overflow-y:auto; padding: 4px 16px 20px; }
+  .tickets-scroll::-webkit-scrollbar{ width:0; }
+  .stub{
+    background:#fff; border:1px solid rgba(0,0,0,0.08); border-radius:var(--radius);
+    display:flex; margin-bottom:12px; overflow:hidden; cursor:pointer;
+  }
+  .stub-img{ width:88px; flex:none; object-fit:cover; background:var(--paper-dim); }
+  .stub-body{ flex:1; padding:10px 12px; min-width:0; }
+  .stub-top{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .stub-cat{ font-family:var(--font-display); font-size:13px; text-transform:uppercase; }
+  .status-badge{
+    font-family:var(--font-mono); font-size:9px; text-transform:uppercase; letter-spacing:0.5px;
+    padding:3px 7px; border-radius:20px; flex:none; white-space:nowrap; font-weight:600;
+  }
+  .stub-meta{ font-family:var(--font-mono); font-size:10.5px; color:var(--steel-dark); margin-top:4px; }
+  .stub-desc{ font-size:11.5px; color: var(--steel-dark); margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  .empty-state{ text-align:center; padding: 60px 30px; color:var(--steel-dark); }
+  .empty-state h3{ font-family:var(--font-display); text-transform:uppercase; font-size:16px; color:var(--asphalt); margin-bottom:6px; }
+  .empty-state p{ font-size:13px; line-height:1.5; }
+
+  /* ================= BOTTOM TAB BAR ================= */
+  .tabbar{
+    flex:none; display:flex;
+    background: var(--asphalt);
+    border-top: 1px solid rgba(242,239,230,0.08);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tab{
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
+    padding: 10px 0 8px; background:none; border:none; cursor:pointer;
+    color: var(--steel); position:relative;
+  }
+  .tab svg{ width:20px; height:20px; }
+  .tab span{ font-family:var(--font-mono); font-size:9.5px; text-transform:uppercase; letter-spacing:0.5px; }
+  .tab.active{ color: var(--safety-orange); }
+  .tab .badge{
+    position:absolute; top:5px; right:calc(50% - 20px);
+    background: var(--safety-orange); color:#fff; font-family:var(--font-mono);
+    font-size:8px; width:14px; height:14px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  }
+
+  /* leaflet popup restyle */
+  .leaflet-popup-content-wrapper{ background:var(--paper); border-radius: var(--radius); }
+  .leaflet-popup-content{ margin:10px 12px; font-family: var(--font-body); }
+  .leaflet-popup-tip{ background:var(--paper); }
+  .pop-cat{ font-family:var(--font-display); text-transform:uppercase; font-size:13px; }
+  .pop-status{ font-family:var(--font-mono); font-size:10px; text-transform:uppercase; margin-top:2px; }
+
+  /* toast */
+  .toast{
+    position:absolute; left:16px; right:16px; bottom:100px; z-index:900;
+    background: var(--asphalt); color:var(--paper); font-family:var(--font-mono); font-size:12px;
+    padding: 12px 14px; border-radius:6px; text-align:center; letter-spacing:0.3px;
+    box-shadow:0 10px 24px rgba(0,0,0,0.4);
+    opacity:0; pointer-events:none; transition: opacity .25s ease, transform .25s ease;
+    transform: translateY(6px);
+  }
+  .toast.show{ opacity:1; transform:translateY(0); }
+
+  /* ================= ONBOARDING ================= */
+  #view-onboarding{ background: var(--asphalt); }
+  .onboard-skip{
+    position:absolute; top:16px; right:16px; z-index:5;
+    font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:1px;
+    color: var(--steel); background:none; border:none; cursor:pointer; padding:8px;
+  }
+  .onboard-track{ flex:1; position:relative; overflow:hidden; }
+  .onboard-slide{
+    position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+    padding: 30px 30px 0; text-align:center;
+  }
+  .onboard-slide.active{ display:flex; animation: rise .3s ease; }
+  .onb-badge{
+    width:96px; height:96px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    margin-bottom: 26px; border:2px solid rgba(232,89,12,0.3);
+  }
+  .onb-badge svg{ width:42px; height:42px; }
+  .onb-eyebrow{ font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:2px; color: var(--safety-orange); margin-bottom:10px; }
+  .onboard-slide h2{ font-family:var(--font-display); font-size:26px; text-transform:uppercase; line-height:1.15; margin-bottom:12px; letter-spacing:0.3px; }
+  .onboard-slide p{ color: var(--steel); font-size:13.5px; line-height:1.6; max-width:290px; }
+
+  .perm-list{ width:100%; max-width:320px; margin-top:8px; }
+  .perm-item{
+    display:flex; align-items:center; gap:12px; text-align:left;
+    background: var(--asphalt-2); border:1px solid rgba(242,239,230,0.08);
+    border-radius: var(--radius); padding:12px 14px; margin-bottom:10px;
+  }
+  .perm-icon{ width:34px; height:34px; border-radius:50%; background:rgba(232,89,12,0.14); color:var(--safety-orange); display:flex; align-items:center; justify-content:center; flex:none; }
+  .perm-icon svg{ width:16px; height:16px; }
+  .perm-text{ flex:1; min-width:0; }
+  .perm-text .pt-title{ font-family:var(--font-display); font-size:12.5px; text-transform:uppercase; letter-spacing:0.3px; }
+  .perm-text .pt-sub{ font-family:var(--font-body); font-size:11px; color:var(--steel); margin-top:2px; }
+  .perm-toggle{
+    flex:none; font-family:var(--font-mono); font-size:9.5px; text-transform:uppercase; letter-spacing:0.5px;
+    padding: 7px 11px; border-radius:20px; border:1px solid rgba(242,239,230,0.2); color:var(--paper);
+    background:none; cursor:pointer;
+  }
+  .perm-toggle.granted{ background: var(--utility-green); border-color:var(--utility-green); color:#fff; }
+
+  .onboard-dots{ display:flex; gap:6px; justify-content:center; padding: 18px 0; flex:none; }
+  .onboard-dots .od{ width:6px; height:6px; border-radius:50%; background: rgba(242,239,230,0.2); transition: all .2s ease; }
+  .onboard-dots .od.on{ background: var(--safety-orange); width:18px; border-radius:3px; }
+  .onboard-footer{ flex:none; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
+
+  /* ================= APPBAR BELL ================= */
+  .appbar-actions{ display:flex; align-items:center; gap:8px; }
+  .bell-btn{
+    position:relative; width:34px; height:34px; border-radius:50%;
+    background: rgba(242,239,230,0.06); border:1px solid rgba(242,239,230,0.1);
+    display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--paper); flex:none;
+  }
+  .bell-btn svg{ width:15px; height:15px; }
+  .bell-dot{
+    position:absolute; top:6px; right:7px; width:7px; height:7px; border-radius:50%;
+    background: var(--safety-orange); border:1.5px solid var(--asphalt); display:none;
+  }
+  .bell-dot.show{ display:block; }
+
+  /* ================= NOTIFICATIONS ================= */
+  #view-notifications{ background: var(--paper); color:var(--asphalt); }
+  .notif-toolbar{
+    display:flex; justify-content:space-between; align-items:center; padding: 0 18px 10px;
+  }
+  .mark-read-btn{
+    font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:0.5px;
+    color: var(--safety-orange); background:none; border:none; cursor:pointer;
+  }
+  .notif-scroll{ flex:1; overflow-y:auto; padding: 0 16px 20px; }
+  .notif-scroll::-webkit-scrollbar{ width:0; }
+  .notif-item{
+    display:flex; gap:12px; padding: 13px 4px; border-bottom:1px solid rgba(0,0,0,0.07); position:relative;
+  }
+  .notif-ic{ width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+  .notif-ic svg{ width:16px; height:16px; }
+  .notif-body{ flex:1; min-width:0; }
+  .notif-title{ font-family:var(--font-display); font-size:13px; text-transform:uppercase; letter-spacing:0.2px; line-height:1.3; }
+  .notif-msg{ font-size:12px; color:var(--steel-dark); margin-top:3px; line-height:1.45; }
+  .notif-time{ font-family:var(--font-mono); font-size:9.5px; color:var(--steel); margin-top:6px; text-transform:uppercase; letter-spacing:0.5px; }
+  .notif-item.unread::before{
+    content:''; position:absolute; left:-8px; top:19px; width:6px; height:6px; border-radius:50%; background:var(--safety-orange);
+  }
+
+  /* ================= PROFILE ================= */
+  #view-profile{ background: var(--paper); color:var(--asphalt); }
+  .profile-scroll{ flex:1; overflow-y:auto; padding: 4px 18px 24px; }
+  .profile-scroll::-webkit-scrollbar{ width:0; }
+  .id-card{
+    background: var(--asphalt); color:var(--paper); border-radius: 8px; padding: 20px;
+    position:relative; overflow:hidden; margin-top:6px;
+  }
+  .id-card::after{
+    content:''; position:absolute; top:-40px; right:-40px; width:140px; height:140px; border-radius:50%;
+    background: radial-gradient(circle, rgba(232,89,12,0.16), transparent 70%);
+  }
+  .id-top{ display:flex; align-items:center; gap:14px; position:relative; }
+  .id-avatar{
+    width:54px; height:54px; border-radius:50%; background: var(--safety-orange); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:20px;
+    flex:none; border: 2px solid rgba(242,239,230,0.15);
+  }
+  .id-name{ font-family:var(--font-display); font-size:18px; text-transform:uppercase; letter-spacing:0.3px; }
+  .id-since{ font-family:var(--font-mono); font-size:10.5px; color:var(--steel); margin-top:3px; }
+  .id-rank-row{ margin-top:18px; position:relative; }
+  .id-rank-label{ display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:10px; text-transform:uppercase; letter-spacing:0.5px; color:var(--steel); margin-bottom:6px; }
+  .id-rank-label b{ color: var(--paper); font-weight:600; }
+  .rank-track{ height:5px; border-radius:3px; background: rgba(242,239,230,0.12); overflow:hidden; }
+  .rank-fill{ height:100%; background: var(--safety-orange); border-radius:3px; transition: width .4s ease; }
+
+  .stats-row{ display:flex; gap:10px; margin-top:14px; }
+  .stat-box{ flex:1; background:#fff; border:1px solid rgba(0,0,0,0.08); border-radius:var(--radius); padding:12px 8px; text-align:center; }
+  .stat-box .sv{ font-family:var(--font-display); font-size:22px; }
+  .stat-box .sl{ font-family:var(--font-mono); font-size:9px; text-transform:uppercase; letter-spacing:0.5px; color:var(--steel-dark); margin-top:3px; }
+
+  .menu-section-label{ font-family:var(--font-mono); font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--steel-dark); margin: 22px 0 8px 2px; }
+  .menu-list{ background:#fff; border:1px solid rgba(0,0,0,0.08); border-radius:var(--radius); overflow:hidden; }
+  .menu-item{
+    display:flex; align-items:center; gap:12px; padding: 13px 14px; border-bottom:1px solid rgba(0,0,0,0.06);
+    cursor:pointer;
+  }
+  .menu-item:last-child{ border-bottom:none; }
+  .menu-item svg{ width:16px; height:16px; color:var(--steel-dark); flex:none; }
+  .menu-item .mi-label{ flex:1; font-size:13px; font-weight:500; }
+  .menu-item .mi-chev{ color: var(--steel); }
+  .mi-switch{
+    width:36px; height:20px; border-radius:12px; background:rgba(0,0,0,0.15); position:relative; flex:none; cursor:pointer;
+  }
+  .mi-switch::after{ content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition: left .15s ease; box-shadow:0 1px 3px rgba(0,0,0,0.3); }
+  .mi-switch.on{ background: var(--utility-green); }
+  .mi-switch.on::after{ left:18px; }
+  .logout-row{ margin-top:20px; text-align:center; font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:1px; color: var(--danger); padding:12px; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<div class="device">
+  <div class="status-bar">
+    <span id="clock">9:41</span>
+    <span>FIXIT · CIVIC REPORTING</span>
+  </div>
+
+  <div class="screen">
+
+    <!-- ============ ONBOARDING ============ -->
+    <div id="view-onboarding" class="view active">
+      <button class="onboard-skip" id="onbSkip">Skip</button>
+      <div class="onboard-track">
+
+        <div class="onboard-slide active" data-slide="1">
+          <div class="onb-badge" style="background:rgba(232,89,12,0.12);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#E8590C" stroke-width="1.6"><path d="M9 20l-6-3V4l6 3 6-3 6 3v13l-6-3-6 3z"/><circle cx="12" cy="10" r="2.4" fill="#E8590C" stroke="none"/></svg>
+          </div>
+          <div class="onb-eyebrow">Welcome to Fixit</div>
+          <h2>See it.<br>Report it.</h2>
+          <p>Spot a pothole, an overflowing bin, or a broken streetlight? File it in seconds and put it on the map your whole neighborhood can see.</p>
+        </div>
+
+        <div class="onboard-slide" data-slide="2">
+          <div class="onb-badge" style="background:rgba(60,122,92,0.14);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#3C7A5C" stroke-width="1.6"><path d="M4 7h3l2-2h6l2 2h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+          </div>
+          <div class="onb-eyebrow">How it works</div>
+          <h2>Snap a photo,<br>drop a pin</h2>
+          <p>Your GPS location is attached automatically, so crews know exactly where to go — no more vague street corner descriptions.</p>
+        </div>
+
+        <div class="onboard-slide" data-slide="3">
+          <div class="onb-badge" style="background:rgba(240,180,41,0.16);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#F0B429" stroke-width="1.6"><path d="M4 7h16v4a2 2 0 000 4v4H4v-4a2 2 0 000-4V7z"/></svg>
+          </div>
+          <div class="onb-eyebrow">Stay in the loop</div>
+          <h2>Track it through<br>to resolved</h2>
+          <p>Every report becomes a ticket you can follow — from Submitted to In Review to Resolved — with a notification at every step.</p>
+        </div>
+
+        <div class="onboard-slide" data-slide="4">
+          <div class="onb-eyebrow" style="margin-bottom:16px;">Before you start</div>
+          <h2 style="margin-bottom:18px;">Enable a few<br>permissions</h2>
+          <div class="perm-list">
+            <div class="perm-item">
+              <div class="perm-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+              <div class="perm-text"><div class="pt-title">Location</div><div class="pt-sub">Pin reports at your exact spot</div></div>
+              <button class="perm-toggle" data-perm="loc">Allow</button>
+            </div>
+            <div class="perm-item">
+              <div class="perm-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h3l2-2h6l2 2h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg></div>
+              <div class="perm-text"><div class="pt-title">Camera</div><div class="pt-sub">Photograph issues on the spot</div></div>
+              <button class="perm-toggle" data-perm="cam">Allow</button>
+            </div>
+            <div class="perm-item">
+              <div class="perm-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg></div>
+              <div class="perm-text"><div class="pt-title">Notifications</div><div class="pt-sub">Know when your ticket updates</div></div>
+              <button class="perm-toggle" data-perm="notif">Allow</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div class="onboard-dots" id="onbDots"></div>
+      <div class="onboard-footer">
+        <button class="btn btn-primary" id="onbNext" style="width:100%;">Continue</button>
+      </div>
+    </div>
+
+    <!-- ============ MAP VIEW ============ -->
+    <div id="view-map" class="view" style="padding:0;">
+      <div class="appbar">
+        <div class="brand"><span class="dot"></span>FIXIT<small>MUNICIPAL FIELD MAP</small></div>
+        <div class="appbar-actions">
+          <div class="bell-btn" data-bell>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>
+            <div class="bell-dot" data-bell-dot></div>
+          </div>
+        </div>
+      </div>
+      <div class="map-wrap">
+        <div id="map"></div>
+
+        <div class="map-search">
+          <div class="search-bar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="text" id="mapSearchInput" placeholder="Search address or place">
+            <div class="search-clear" id="mapSearchClear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg></div>
+          </div>
+          <div class="search-dropdown" id="mapSearchDropdown"></div>
+        </div>
+
+        <div class="filter-row" id="filterRow"></div>
+
+        <div class="locate-btn" id="locateBtn" title="Center on me">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        </div>
+
+        <button class="fab" id="openReportFab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+          Report issue
+        </button>
+
+        <div class="bottom-sheet-peek">
+          <div class="peek-handle"></div>
+          <div class="peek-title"><span id="peekCount">0 reports nearby</span><span>LIVE</span></div>
+          <div class="peek-list" id="peekList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ REPORT FLOW ============ -->
+    <div id="view-report" class="view">
+      <div class="flow-header">
+        <button class="icon-btn" id="flowBack">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="flow-title">New report</div>
+        <div class="step-track" id="stepTrack"></div>
+      </div>
+
+      <div class="flow-body">
+
+        <!-- STEP 1: PHOTO -->
+        <div class="step active" data-step="1">
+          <div class="eyebrow">Step 1 of 4</div>
+          <h2>Add a photo</h2>
+          <p class="sub">A clear photo helps crews assess the issue before they arrive on site.</p>
+          <label class="photo-well" id="photoWell">
+            <input type="file" accept="image/*" capture="environment" id="photoInput">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h3l2-2h6l2 2h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+            <div class="ph-label">Tap to take or upload photo</div>
+          </label>
+        </div>
+
+        <!-- STEP 2: LOCATION -->
+        <div class="step" data-step="2">
+          <div class="eyebrow">Step 2 of 4</div>
+          <h2>Confirm location</h2>
+          <p class="sub">Your GPS position is pinned automatically. Search or drag the map to fine-tune it.</p>
+          <div class="gps-card">
+            <div class="gps-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            </div>
+            <div>
+              <div class="gps-coords" id="gpsCoords">Locating…</div>
+              <div class="gps-address" id="gpsAddress"></div>
+              <div class="gps-status ok" id="gpsStatus">Fetching GPS signal</div>
+            </div>
+          </div>
+          <div class="loc-search">
+            <div class="search-bar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+              <input type="text" id="stepSearchInput" placeholder="Not here? Search a different spot">
+              <div class="search-clear" id="stepSearchClear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg></div>
+            </div>
+            <div class="search-dropdown" id="stepSearchDropdown"></div>
+          </div>
+          <div class="mini-map" id="miniMap">
+            <div class="hint">Drag pin to adjust exact spot</div>
+          </div>
+        </div>
+
+        <!-- STEP 3: CATEGORY + DETAILS -->
+        <div class="step" data-step="3">
+          <div class="eyebrow">Step 3 of 4</div>
+          <h2>What's the issue?</h2>
+          <p class="sub">Pick the closest category so it reaches the right department.</p>
+          <div class="cat-grid" id="catGrid"></div>
+
+          <div class="sev-row" id="sevRow"></div>
+
+          <label class="field-label">Description (optional)</label>
+          <textarea id="descInput" rows="4" placeholder="e.g. Deep pothole in the right lane, roughly 2ft wide, near the bus stop."></textarea>
+        </div>
+
+        <!-- STEP 4: REVIEW -->
+        <div class="step" data-step="4">
+          <div class="eyebrow">Step 4 of 4</div>
+          <h2>Review &amp; submit</h2>
+          <p class="sub">Double-check the details below before filing your report.</p>
+          <img class="review-photo" id="reviewPhoto" alt="">
+          <div class="review-row"><span class="rl">Category</span><span class="rv" id="reviewCat">—</span></div>
+          <div class="review-row"><span class="rl">Severity</span><span class="rv" id="reviewSev">—</span></div>
+          <div class="review-row"><span class="rl">Location</span><span class="rv" id="reviewLoc">—</span></div>
+          <div class="review-row"><span class="rl">Notes</span><span class="rv" id="reviewDesc">—</span></div>
+        </div>
+
+      </div>
+
+      <div class="flow-footer">
+        <button class="btn btn-ghost" id="stepPrevBtn" style="display:none;">Back</button>
+        <button class="btn btn-primary" id="stepNextBtn" disabled>Continue</button>
+      </div>
+    </div>
+
+    <!-- ============ CONFIRMATION TICKET ============ -->
+    <div id="view-confirm" class="view">
+      <div class="ticket">
+        <div class="ticket-top">
+          <div class="stamp">Filed</div>
+          <div class="ticket-id" id="tkId">TICKET #—</div>
+          <div class="ticket-title" id="tkTitle">Issue<br>reported</div>
+        </div>
+        <img class="ticket-photo" id="tkPhoto" alt="">
+        <div class="perf"></div>
+        <div class="ticket-bottom">
+          <div class="tk-row"><span class="k">Category</span><span class="v" id="tkCat">—</span></div>
+          <div class="tk-row"><span class="k">Severity</span><span class="v" id="tkSev">—</span></div>
+          <div class="tk-row"><span class="k">Coordinates</span><span class="v" id="tkCoords">—</span></div>
+          <div class="tk-row"><span class="k">Filed</span><span class="v" id="tkTime">—</span></div>
+        </div>
+      </div>
+      <p class="confirm-note">Your report is now visible to nearby residents on the shared map and routed to the relevant city department. You'll see status updates under Tickets.</p>
+      <div class="confirm-actions">
+        <button class="btn btn-ghost" id="confirmToTickets">View tickets</button>
+        <button class="btn btn-primary" id="confirmToMap">Back to map</button>
+      </div>
+    </div>
+
+    <!-- ============ TICKETS LIST ============ -->
+    <div id="view-tickets" class="view">
+      <div class="appbar">
+        <div class="brand">MY TICKETS<small id="ticketCountLabel">0 filed</small></div>
+        <div class="appbar-actions">
+          <div class="bell-btn" data-bell>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>
+            <div class="bell-dot" data-bell-dot></div>
+          </div>
+        </div>
+      </div>
+      <div class="tickets-scroll" id="ticketsScroll"></div>
+    </div>
+
+    <!-- ============ NOTIFICATIONS ============ -->
+    <div id="view-notifications" class="view">
+      <div class="flow-header" style="border-bottom:1px solid rgba(0,0,0,0.08);">
+        <button class="icon-btn" id="notifBack">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="flow-title">Notifications</div>
+      </div>
+      <div class="notif-toolbar">
+        <span style="font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:0.5px; color:var(--steel-dark);" id="notifCountLabel">0 unread</span>
+        <button class="mark-read-btn" id="markAllRead">Mark all read</button>
+      </div>
+      <div class="notif-scroll" id="notifScroll"></div>
+    </div>
+
+    <!-- ============ PROFILE ============ -->
+    <div id="view-profile" class="view">
+      <div class="appbar">
+        <div class="brand">PROFILE</div>
+        <div class="appbar-actions">
+          <div class="bell-btn" data-bell>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>
+            <div class="bell-dot" data-bell-dot></div>
+          </div>
+        </div>
+      </div>
+      <div class="profile-scroll">
+        <div class="id-card">
+          <div class="id-top">
+            <div class="id-avatar" id="profAvatar">JD</div>
+            <div>
+              <div class="id-name" id="profName">Jordan Diaz</div>
+              <div class="id-since">RESIDENT ID · MEMBER SINCE MAR 2026</div>
+            </div>
+          </div>
+          <div class="id-rank-row">
+            <div class="id-rank-label"><span>Civic rank</span><b id="profRank">Field Reporter</b></div>
+            <div class="rank-track"><div class="rank-fill" id="profRankFill" style="width:40%;"></div></div>
+            <div class="id-rank-label" style="margin-top:6px; margin-bottom:0;"><span id="profRankNext">3 more reports to Neighborhood Watch</span></div>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-box"><div class="sv" id="statFiled">0</div><div class="sl">Filed</div></div>
+          <div class="stat-box"><div class="sv" id="statProgress">0</div><div class="sl">In progress</div></div>
+          <div class="stat-box"><div class="sv" id="statResolved">0</div><div class="sl">Resolved</div></div>
+        </div>
+
+        <div class="menu-section-label">Preferences</div>
+        <div class="menu-list">
+          <div class="menu-item" id="notifPrefRow">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>
+            <div class="mi-label">Push notifications</div>
+            <div class="mi-switch on" id="notifPrefSwitch"></div>
+          </div>
+          <div class="menu-item" id="nearbyPrefRow">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            <div class="mi-label">Nearby issue alerts</div>
+            <div class="mi-switch" id="nearbyPrefSwitch"></div>
+          </div>
+        </div>
+
+        <div class="menu-section-label">Account</div>
+        <div class="menu-list">
+          <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.5-7-11a7 7 0 0114 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><div class="mi-label">Saved home address</div><svg class="mi-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+          <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 1.5-2.5 3.5M12 17h.01"/></svg><div class="mi-label">Help &amp; FAQ</div><svg class="mi-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+          <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg><div class="mi-label">About Fixit</div><svg class="mi-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+        </div>
+
+        <div class="logout-row" id="logoutBtn">Sign out</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="tabbar">
+    <button class="tab active" data-tab="view-map">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 20l-6-3V4l6 3 6-3 6 3v13l-6-3-6 3z"/><path d="M9 4v13M15 7v13"/></svg>
+      <span>Map</span>
+    </button>
+    <button class="tab" data-tab="view-report-tab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+      <span>Report</span>
+    </button>
+    <button class="tab" data-tab="view-tickets">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16v4a2 2 0 000 4v4H4v-4a2 2 0 000-4V7z"/><path d="M12 7v10" stroke-dasharray="2 2"/></svg>
+      <span>Tickets</span>
+      <span class="badge" id="ticketBadge" style="display:none;">0</span>
+    </button>
+    <button class="tab" data-tab="view-profile">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.2-4 4-6 7-6s5.8 2 7 6"/></svg>
+      <span>Profile</span>
+    </button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+
+  /* ---------------------------------------------------------
+     DATA
+  --------------------------------------------------------- */
+  var CATEGORIES = [
+    { id:'pothole',  label:'Pothole',    color:'#E8590C', icon: iconPothole() },
+    { id:'garbage',  label:'Garbage',    color:'#3C7A5C', icon: iconGarbage() },
+    { id:'light',    label:'Streetlight',color:'#F0B429', icon: iconLight() },
+    { id:'flood',    label:'Flooding',   color:'#3A7CA5', icon: iconFlood() },
+    { id:'graffiti', label:'Graffiti',   color:'#8A4FBF', icon: iconGraffiti() },
+    { id:'other',    label:'Other',      color:'#8C8C82', icon: iconOther() }
+  ];
+  var SEVERITIES = ['Low', 'Medium', 'Urgent'];
+  var STATUSES = {
+    submitted:  { label:'Submitted',   color:'#8C8C82' },
+    review:     { label:'In review',   color:'#F0B429' },
+    progress:   { label:'In progress', color:'#E8590C' },
+    resolved:   { label:'Resolved',    color:'#3C7A5C' }
+  };
+
+  var CENTER = { lat:40.7215, lng:-73.9985 }; // sample city center (used if geolocation is denied)
+
+  // seed reports so the map/community feel populated
+  var reports = [
+    seed('pothole', CENTER.lat+0.004, CENTER.lng-0.006, 'Urgent', 'Deep pothole spanning both lanes near the crosswalk.', 'progress', 2, true, '118 5th Ave, Downtown'),
+    seed('garbage', CENTER.lat-0.003, CENTER.lng+0.004, 'Medium', 'Overflowing bin, uncollected for a week.', 'review', 1, false, '42 Elm St, Riverside'),
+    seed('light',   CENTER.lat+0.002, CENTER.lng+0.007, 'Low', 'Streetlight flickering all night on 5th block.', 'submitted', 4, true, '5th Block, Maple Terrace'),
+    seed('flood',   CENTER.lat-0.006, CENTER.lng-0.002, 'Urgent', 'Standing water blocking the storm drain after rain.', 'progress', 0, false, 'Corner of Union & 3rd'),
+    seed('graffiti',CENTER.lat+0.006, CENTER.lng+0.001, 'Low', 'Graffiti tag on the community center wall.', 'resolved', 9, true, '210 Willow Ave, Community Center')
+  ];
+
+  function seed(cat, lat, lng, sev, desc, status, daysAgo, mine, address){
+    return {
+      id: genId(),
+      cat: cat, lat: lat, lng: lng, severity: sev, desc: desc, status: status,
+      photo: placeholderPhoto(cat),
+      time: Date.now() - daysAgo*86400000,
+      mine: !!mine,
+      address: address || null
+    };
+  }
+
+  function genId(){ return 'FX-' + Math.floor(10000 + Math.random()*89999); }
+
+  function placeholderPhoto(cat){
+    var c = CATEGORIES.find(function(c){return c.id===cat;});
+    var col = c ? c.color : '#8C8C82';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="'+col+'22"/><rect width="400" height="260" fill="none" stroke="'+col+'55" stroke-width="10"/></svg>';
+    return 'data:image/svg+xml;base64,' + btoa(svg);
+  }
+
+  function catInfo(id){ return CATEGORIES.find(function(c){return c.id===id;}) || CATEGORIES[CATEGORIES.length-1]; }
+  function statusInfo(id){ return STATUSES[id] || STATUSES.submitted; }
+
+  function timeAgo(ts){
+    var s = Math.floor((Date.now()-ts)/1000);
+    if (s < 60) return 'just now';
+    var m = Math.floor(s/60); if (m<60) return m+'m ago';
+    var h = Math.floor(m/60); if (h<24) return h+'h ago';
+    var d = Math.floor(h/24); return d+'d ago';
+  }
+
+  /* ---------------------------------------------------------
+     GEOCODING (OpenStreetMap Nominatim — free, real-world data)
+  --------------------------------------------------------- */
+  function shortAddress(props){
+    // builds a compact "123 Main St, Neighborhood" style line from Nominatim's address parts
+    var a = props.address || {};
+    var line1 = [a.house_number, a.road].filter(Boolean).join(' ') || a.pedestrian || a.neighbourhood || '';
+    var line2 = a.suburb || a.city_district || a.neighbourhood || a.city || a.town || a.village || '';
+    var parts = [line1, line2].filter(Boolean);
+    return parts.length ? parts.join(', ') : (props.display_name ? props.display_name.split(',').slice(0,2).join(',') : '');
+  }
+
+  function reverseGeocode(lat, lng, cb){
+    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+lat+'&lon='+lng+'&zoom=18&addressdetails=1';
+    fetch(url, { headers:{ 'Accept-Language':'en' } })
+      .then(function(r){ return r.json(); })
+      .then(function(data){ cb(shortAddress(data) || null); })
+      .catch(function(){ cb(null); });
+  }
+
+  var searchAbort = null;
+  function searchPlaces(query, cb){
+    if (searchAbort) searchAbort.abort();
+    searchAbort = new AbortController();
+    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&q='+encodeURIComponent(query)+'&limit=6&addressdetails=1';
+    fetch(url, { headers:{ 'Accept-Language':'en' }, signal: searchAbort.signal })
+      .then(function(r){ return r.json(); })
+      .then(function(data){ cb(data || []); })
+      .catch(function(err){ if (err.name !== 'AbortError') cb([]); });
+  }
+
+  function debounce(fn, wait){
+    var t;
+    return function(){
+      var args = arguments, ctx = this;
+      clearTimeout(t);
+      t = setTimeout(function(){ fn.apply(ctx, args); }, wait);
+    };
+  }
+
+  /* ---------------------------------------------------------
+     ICONS (small inline svg strings)
+  --------------------------------------------------------- */
+  function iconPothole(){ return '<svg viewBox="0 0 24 24" fill="none" stroke="#1A1B18" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M9 10l2 2-2 2M15 10l-2 2 2 2"/></svg>'; }
+  function iconGarbage(){ return '<svg viewBox="0 0 24 24" fill="none" stroke="#1A1B18" stroke-width="2"><path d="M5 7h14l-1 13H6L5 7z"/><path d="M9 7V4h6v3M4 7h16"/></svg>'; }
+  function iconLight(){ return '<svg viewBox="0 0 24 24" fill="none" stroke="#1A1B18" stroke-width="2"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3 11c1 .7 1 1.5 1 2h4c0-.5 0-1.3 1-2a6 6 0 00-3-11z"/></svg>'; }
+  function iconFlood(){ return '<svg viewBox="0 0 24 24" fill="none" stroke="#1A1B18" stroke-width="2"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg>'; }
+  function iconGraffiti(){ return '<svg viewBox="0 0 24 24" fill="none" stroke="#1A1B18" stroke-width="2"><circle cx="8" cy="16" r="3"/><path d="M11 13L20 4M16 4h4v4"/></svg>'; }
+  function iconOther(){ return '<svg viewBox="0 0 24 24" fill="none" stroke="#1A1B18" stroke-width="2"><path d="M4 21V4l14 3-9 3.5L4 21z"/></svg>'; }
+
+  /* ---------------------------------------------------------
+     STATE
+  --------------------------------------------------------- */
+  var state = {
+    activeFilters: {}, // category filters, all on by default
+    step: 1,
+    draft: { cat:null, severity:null, desc:'', photo:null, lat:null, lng:null, address:null },
+    userLoc: null
+  };
+  CATEGORIES.forEach(function(c){ state.activeFilters[c.id] = true; });
+
+  /* ---------------------------------------------------------
+     MAP SETUP
+  --------------------------------------------------------- */
+  var map = L.map('map', { zoomControl:false, attributionControl:false }).setView([CENTER.lat, CENTER.lng], 15);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19
+  }).addTo(map);
+  L.control.attribution({prefix:false}).addAttribution('© OpenStreetMap, © CARTO').addTo(map);
+
+  var markerLayer = L.layerGroup().addTo(map);
+
+  function pinDivIcon(report){
+    var c = catInfo(report.cat);
+    var s = statusInfo(report.status);
+    return L.divIcon({
+      className:'',
+      html: '<div class="pin"><div class="pin-body" style="background:'+c.color+'; border-color:#1A1B18;">'+c.icon+'</div><div class="pin-ring" style="background:'+s.color+';"></div></div>',
+      iconSize:[30,38],
+      iconAnchor:[15,34],
+      popupAnchor:[0,-30]
+    });
+  }
+
+  function renderMarkers(){
+    markerLayer.clearLayers();
+    reports.filter(function(r){ return state.activeFilters[r.cat]; }).forEach(function(r){
+      var m = L.marker([r.lat, r.lng], { icon: pinDivIcon(r) });
+      var c = catInfo(r.cat), s = statusInfo(r.status);
+      m.bindPopup(
+        '<div class="pop-cat">'+c.label+'</div>'+
+        '<div class="pop-status" style="color:'+s.color+'">● '+s.label+'</div>' +
+        (r.address ? '<div style="font-family:var(--font-mono);font-size:10px;color:#8C8C82;margin-top:4px;max-width:170px;">'+r.address+'</div>' : '')
+      );
+      m.addTo(markerLayer);
+    });
+    renderPeekList();
+  }
+
+  /* ---------------------------------------------------------
+     LIVE "YOU ARE HERE" LOCATION
+  --------------------------------------------------------- */
+  var youMarker = null;
+  function youDivIcon(){
+    return L.divIcon({ className:'', html:'<div class="you-marker"><div class="yp-pulse"></div><div class="yp-dot"></div></div>', iconSize:[22,22], iconAnchor:[11,11] });
+  }
+  function setYouPosition(lat, lng){
+    state.userLoc = { lat:lat, lng:lng };
+    if (!youMarker){
+      youMarker = L.marker([lat,lng], { icon: youDivIcon(), zIndexOffset:1000, interactive:false }).addTo(map);
+    } else {
+      youMarker.setLatLng([lat,lng]);
+    }
+  }
+  var simulateTimer = null;
+  function startSimulatedLiveLocation(){
+    var lat = CENTER.lat, lng = CENTER.lng;
+    setYouPosition(lat, lng);
+    simulateTimer = setInterval(function(){
+      lat += (Math.random()-0.5)*0.0006;
+      lng += (Math.random()-0.5)*0.0006;
+      setYouPosition(lat, lng);
+    }, 3500);
+  }
+  function initLiveLocation(){
+    if (!navigator.geolocation){ startSimulatedLiveLocation(); return; }
+    navigator.geolocation.watchPosition(
+      function(pos){ if (simulateTimer){ clearInterval(simulateTimer); simulateTimer=null; } setYouPosition(pos.coords.latitude, pos.coords.longitude); },
+      function(){ if (!youMarker) startSimulatedLiveLocation(); },
+      { enableHighAccuracy:true, maximumAge:5000, timeout:6000 }
+    );
+  }
+  initLiveLocation();
+
+  /* ---------------------------------------------------------
+     ADDRESS SEARCH (map view)
+  --------------------------------------------------------- */
+  var searchResultMarker = null;
+  function placeSearchMarker(lat,lng){
+    var icon = L.divIcon({ className:'', html:'<div class="search-marker"><svg viewBox="0 0 24 24" fill="#3A7CC5" stroke="#fff" stroke-width="1"><path d="M12 2C7.6 2 4 5.6 4 10c0 6 8 12 8 12s8-6 8-12c0-4.4-3.6-8-8-8z"/></svg></div>', iconSize:[26,26], iconAnchor:[13,26] });
+    if (searchResultMarker) map.removeLayer(searchResultMarker);
+    searchResultMarker = L.marker([lat,lng], { icon: icon }).addTo(map);
+  }
+
+  function wireSearchBar(inputId, dropdownId, clearId, onSelect){
+    var input = document.getElementById(inputId);
+    var dropdown = document.getElementById(dropdownId);
+    var clearBtn = document.getElementById(clearId);
+
+    function closeDropdown(){ dropdown.classList.remove('show'); dropdown.innerHTML=''; }
+
+    var runSearch = debounce(function(q){
+      if (q.trim().length < 3){ closeDropdown(); return; }
+      searchPlaces(q, function(results){
+        if (!results.length){ dropdown.innerHTML = '<div class="search-empty">No matches found</div>'; dropdown.classList.add('show'); return; }
+        dropdown.innerHTML = '';
+        results.forEach(function(res){
+          var item = document.createElement('div');
+          item.className = 'search-result';
+          var main = res.display_name.split(',')[0];
+          var sub = res.display_name.split(',').slice(1,3).join(',').trim();
+          item.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C7.6 2 4 5.6 4 10c0 6 8 12 8 12s8-6 8-12c0-4.4-3.6-8-8-8z"/></svg>' +
+            '<div><div class="sr-main">'+main+'</div><div class="sr-sub">'+sub+'</div></div>';
+          item.addEventListener('click', function(){
+            var lat = parseFloat(res.lat), lng = parseFloat(res.lon);
+            onSelect(lat, lng, shortAddress(res) || main);
+            input.value = main;
+            closeDropdown();
+          });
+          dropdown.appendChild(item);
+        });
+        dropdown.classList.add('show');
+      });
+    }, 400);
+
+    input.addEventListener('input', function(){
+      clearBtn.classList.toggle('show', input.value.length>0);
+      runSearch(input.value);
+    });
+    clearBtn.addEventListener('click', function(){
+      input.value=''; clearBtn.classList.remove('show'); closeDropdown();
+    });
+  }
+
+  wireSearchBar('mapSearchInput','mapSearchDropdown','mapSearchClear', function(lat,lng,address){
+    map.flyTo([lat,lng], 17, {duration:0.8});
+    placeSearchMarker(lat,lng);
+    showToast('Showing: ' + address);
+  });
+
+  /* ---------------------------------------------------------
+     FILTER CHIPS
+  --------------------------------------------------------- */
+  var filterRow = document.getElementById('filterRow');
+  CATEGORIES.forEach(function(c){
+    var chip = document.createElement('div');
+    chip.className = 'chip active';
+    chip.innerHTML = '<span class="sw" style="background:'+c.color+'"></span>'+c.label;
+    chip.addEventListener('click', function(){
+      state.activeFilters[c.id] = !state.activeFilters[c.id];
+      chip.classList.toggle('active', state.activeFilters[c.id]);
+      renderMarkers();
+    });
+    filterRow.appendChild(chip);
+  });
+
+  /* ---------------------------------------------------------
+     PEEK LIST (bottom sheet on map)
+  --------------------------------------------------------- */
+  function renderPeekList(){
+    var visible = reports.filter(function(r){ return state.activeFilters[r.cat]; })
+                          .sort(function(a,b){ return b.time - a.time; });
+    document.getElementById('peekCount').textContent = visible.length + ' report' + (visible.length===1?'':'s') + ' nearby';
+    var list = document.getElementById('peekList');
+    list.innerHTML = '';
+    visible.forEach(function(r){
+      var c = catInfo(r.cat), s = statusInfo(r.status);
+      var card = document.createElement('div');
+      card.className = 'peek-card';
+      card.innerHTML =
+        '<img src="'+r.photo+'">' +
+        '<div class="pc-body">' +
+          '<div class="pc-cat">'+c.label+'</div>' +
+          '<div class="pc-meta" style="color:'+s.color+'">● '+s.label+' · '+timeAgo(r.time)+'</div>' +
+        '</div>';
+      card.addEventListener('click', function(){ map.flyTo([r.lat, r.lng], 17, {duration:0.6}); });
+      list.appendChild(card);
+    });
+  }
+
+  document.getElementById('locateBtn').addEventListener('click', function(){
+    var target = state.userLoc || CENTER;
+    map.flyTo([target.lat, target.lng], 16, {duration:0.6});
+    showToast('Centered on your location');
+  });
+
+  /* ---------------------------------------------------------
+     TAB NAVIGATION
+  --------------------------------------------------------- */
+  var views = document.querySelectorAll('.view');
+  var tabs = document.querySelectorAll('.tab');
+
+  function showView(id){
+    views.forEach(function(v){ v.classList.toggle('active', v.id===id); });
+    tabs.forEach(function(t){ t.classList.toggle('active', t.dataset.tab===id); });
+    if (id === 'view-map') setTimeout(function(){ map.invalidateSize(); }, 50);
+    if (id === 'view-tickets') renderTicketsList();
+    if (id === 'view-notifications') renderNotifications();
+    if (id === 'view-profile') renderProfile();
+  }
+
+  tabs.forEach(function(t){
+    t.addEventListener('click', function(){
+      if (t.dataset.tab === 'view-report-tab'){ startReportFlow(); return; }
+      showView(t.dataset.tab);
+    });
+  });
+
+  document.getElementById('openReportFab').addEventListener('click', startReportFlow);
+
+  /* ---------------------------------------------------------
+     ONBOARDING
+  --------------------------------------------------------- */
+  var onbSlides = document.querySelectorAll('.onboard-slide');
+  var onbTotal = onbSlides.length;
+  var onbIndex = 0;
+  var onbDots = document.getElementById('onbDots');
+  for (var oi=0; oi<onbTotal; oi++){ var od=document.createElement('div'); od.className='od'+(oi===0?' on':''); onbDots.appendChild(od); }
+
+  function renderOnboard(){
+    onbSlides.forEach(function(s,i){ s.classList.toggle('active', i===onbIndex); });
+    Array.prototype.forEach.call(onbDots.children, function(d,i){ d.classList.toggle('on', i===onbIndex); });
+    var nextBtn = document.getElementById('onbNext');
+    nextBtn.textContent = onbIndex === onbTotal-1 ? 'Get started' : 'Continue';
+  }
+
+  document.getElementById('onbNext').addEventListener('click', function(){
+    if (onbIndex < onbTotal-1){ onbIndex++; renderOnboard(); }
+    else { showView('view-map'); }
+  });
+  document.getElementById('onbSkip').addEventListener('click', function(){ showView('view-map'); });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.perm-toggle'), function(btn){
+    btn.addEventListener('click', function(){
+      var granted = btn.classList.toggle('granted');
+      btn.textContent = granted ? 'Allowed' : 'Allow';
+    });
+  });
+
+  /* ---------------------------------------------------------
+     NOTIFICATIONS
+  --------------------------------------------------------- */
+  var NOTIF_ICONS = {
+    status:   { color:'#E8590C', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#E8590C" stroke-width="2"><path d="M4 7h16v4a2 2 0 000 4v4H4v-4a2 2 0 000-4V7z"/></svg>' },
+    resolved: { color:'#3C7A5C', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#3C7A5C" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>' },
+    nearby:   { color:'#F0B429', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#F0B429" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>' },
+    submitted:{ color:'#8C8C82', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#8C8C82" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>' }
+  };
+
+  var notifications = [
+    { type:'resolved', title:'Graffiti ticket resolved', msg:'The graffiti you reported on the community center wall has been cleaned and closed out.', time: Date.now()-2*86400000, unread:false },
+    { type:'status', title:'Pothole ticket in progress', msg:'A crew has been dispatched to your pothole report near the crosswalk.', time: Date.now()-5*3600000, unread:true },
+    { type:'nearby', title:'New issue reported nearby', msg:'A neighbor flagged flooding two blocks from your saved home address.', time: Date.now()-9*3600000, unread:true },
+    { type:'status', title:'Streetlight ticket received', msg:'Your streetlight report was logged and is awaiting review by Public Works.', time: Date.now()-4*86400000, unread:false }
+  ];
+
+  function addNotification(n){ notifications.unshift(n); n.unread = true; updateBellDots(); }
+
+  function unreadCount(){ return notifications.filter(function(n){return n.unread;}).length; }
+
+  function updateBellDots(){
+    var count = unreadCount();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-bell-dot]'), function(d){ d.classList.toggle('show', count>0); });
+  }
+
+  function renderNotifications(){
+    var wrap = document.getElementById('notifScroll');
+    document.getElementById('notifCountLabel').textContent = unreadCount() + ' unread';
+    if (!notifications.length){
+      wrap.innerHTML = '<div class="empty-state"><h3>All quiet</h3><p>Updates on your tickets and nearby activity will show up here.</p></div>';
+      return;
+    }
+    wrap.innerHTML = '';
+    notifications.slice().sort(function(a,b){return b.time-a.time;}).forEach(function(n){
+      var ic = NOTIF_ICONS[n.type] || NOTIF_ICONS.status;
+      var el = document.createElement('div');
+      el.className = 'notif-item' + (n.unread ? ' unread' : '');
+      el.innerHTML =
+        '<div class="notif-ic" style="background:'+ic.color+'22;">'+ic.svg+'</div>' +
+        '<div class="notif-body">' +
+          '<div class="notif-title">'+n.title+'</div>' +
+          '<div class="notif-msg">'+n.msg+'</div>' +
+          '<div class="notif-time">'+timeAgo(n.time)+'</div>' +
+        '</div>';
+      wrap.appendChild(el);
+    });
+  }
+
+  document.getElementById('notifBack').addEventListener('click', function(){ showView('view-map'); });
+  document.getElementById('markAllRead').addEventListener('click', function(){
+    notifications.forEach(function(n){ n.unread = false; });
+    updateBellDots();
+    renderNotifications();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-bell]'), function(b){
+    b.addEventListener('click', function(){ showView('view-notifications'); });
+  });
+
+  /* ---------------------------------------------------------
+     PROFILE
+  --------------------------------------------------------- */
+  var RANKS = [
+    { min:0,  label:'Newcomer' },
+    { min:3,  label:'Field Reporter' },
+    { min:10, label:'Neighborhood Watch' },
+    { min:25, label:'Civic Steward' }
+  ];
+
+  function renderProfile(){
+    var mine = reports.filter(function(r){ return r.mine; });
+    var filed = mine.length;
+    var inProgress = mine.filter(function(r){ return r.status==='review' || r.status==='progress'; }).length;
+    var resolved = mine.filter(function(r){ return r.status==='resolved'; }).length;
+    document.getElementById('statFiled').textContent = filed;
+    document.getElementById('statProgress').textContent = inProgress;
+    document.getElementById('statResolved').textContent = resolved;
+
+    var current = RANKS[0], next = null;
+    for (var i=0;i<RANKS.length;i++){
+      if (filed >= RANKS[i].min) current = RANKS[i];
+      if (filed < RANKS[i].min){ next = RANKS[i]; break; }
+    }
+    document.getElementById('profRank').textContent = current.label;
+    if (next){
+      var span = next.min - current.min;
+      var progressInBand = filed - current.min;
+      var pct = Math.min(100, Math.round((progressInBand/span)*100));
+      document.getElementById('profRankFill').style.width = pct + '%';
+      document.getElementById('profRankNext').textContent = (next.min - filed) + ' more report' + ((next.min-filed)===1?'':'s') + ' to ' + next.label;
+    } else {
+      document.getElementById('profRankFill').style.width = '100%';
+      document.getElementById('profRankNext').textContent = 'Top civic rank reached';
+    }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.mi-switch'), function(sw){
+    sw.addEventListener('click', function(){ sw.classList.toggle('on'); });
+  });
+  document.getElementById('logoutBtn').addEventListener('click', function(){ showToast('Signed out (demo only)'); });
+
+  /* ---------------------------------------------------------
+     REPORT FLOW
+  --------------------------------------------------------- */
+  var TOTAL_STEPS = 4;
+  var stepTrack = document.getElementById('stepTrack');
+  for (var i=0;i<TOTAL_STEPS;i++){ var d=document.createElement('div'); d.className='step-dot'; stepTrack.appendChild(d); }
+
+  function startReportFlow(){
+    state.draft = { cat:null, severity:null, desc:'', photo:null, lat:null, lng:null };
+    state.step = 1;
+    document.getElementById('photoInput').value = '';
+    document.getElementById('descInput').value = '';
+    resetPhotoWell();
+    buildCatGrid();
+    buildSevRow();
+    goToStep(1);
+    showView('view-report');
+    locateForDraft();
+  }
+
+  document.getElementById('flowBack').addEventListener('click', function(){ showView('view-map'); });
+
+  function goToStep(n){
+    state.step = n;
+    document.querySelectorAll('.step').forEach(function(s){ s.classList.toggle('active', parseInt(s.dataset.step)===n); });
+    var dots = stepTrack.children;
+    for (var i=0;i<dots.length;i++){ dots[i].classList.toggle('on', i < n); }
+    document.getElementById('stepPrevBtn').style.display = n===1 ? 'none' : 'block';
+    var nextBtn = document.getElementById('stepNextBtn');
+    nextBtn.textContent = n===TOTAL_STEPS ? 'Submit report' : 'Continue';
+    if (n===TOTAL_STEPS) fillReview();
+    validateStep();
+  }
+
+  function validateStep(){
+    var nextBtn = document.getElementById('stepNextBtn');
+    var ok = true;
+    if (state.step===1) ok = !!state.draft.photo;
+    if (state.step===2) ok = !!(state.draft.lat && state.draft.lng);
+    if (state.step===3) ok = !!state.draft.cat && !!state.draft.severity;
+    nextBtn.disabled = !ok;
+  }
+
+  document.getElementById('stepPrevBtn').addEventListener('click', function(){ if (state.step>1) goToStep(state.step-1); });
+  document.getElementById('stepNextBtn').addEventListener('click', function(){
+    if (state.step < TOTAL_STEPS){ goToStep(state.step+1); }
+    else { submitReport(); }
+  });
+
+  // --- Step 1: photo ---
+  var photoWell = document.getElementById('photoWell');
+  var photoInput = document.getElementById('photoInput');
+  function resetPhotoWell(){
+    photoWell.innerHTML =
+      '<input type="file" accept="image/*" capture="environment" id="photoInput">' +
+      '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h3l2-2h6l2 2h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>' +
+      '<div class="ph-label">Tap to take or upload photo</div>';
+    document.getElementById('photoInput').addEventListener('change', onPhotoChosen);
+  }
+  photoInput.addEventListener('change', onPhotoChosen);
+
+  function onPhotoChosen(e){
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      state.draft.photo = ev.target.result;
+      photoWell.innerHTML =
+        '<img src="'+state.draft.photo+'">' +
+        '<div class="retake">' +
+          '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 10a8 8 0 00-14.9-3M4 14a8 8 0 0014.9 3"/></svg>' +
+          ' Retake' +
+        '</div>' +
+        '<input type="file" accept="image/*" capture="environment" id="photoInput">';
+      document.getElementById('photoInput').addEventListener('change', onPhotoChosen);
+      validateStep();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // --- Step 2: geolocation ---
+  var miniMap, miniMarker;
+  function locateForDraft(){
+    document.getElementById('gpsStatus').textContent = 'Fetching GPS signal…';
+    document.getElementById('gpsStatus').className = 'gps-status';
+    document.getElementById('gpsAddress').textContent = '';
+    document.getElementById('stepSearchInput').value = '';
+    function place(lat,lng){
+      state.draft.lat = lat; state.draft.lng = lng;
+      document.getElementById('gpsCoords').textContent = lat.toFixed(5)+', '+lng.toFixed(5);
+      document.getElementById('gpsStatus').textContent = 'Precise location locked';
+      document.getElementById('gpsStatus').className = 'gps-status ok';
+      lookupDraftAddress(lat,lng);
+      initMiniMap(lat,lng);
+      validateStep();
+    }
+    if (navigator.geolocation){
+      navigator.geolocation.getCurrentPosition(
+        function(pos){ state.userLoc = {lat:pos.coords.latitude, lng:pos.coords.longitude}; place(pos.coords.latitude, pos.coords.longitude); },
+        function(){ place(CENTER.lat + (Math.random()-0.5)*0.01, CENTER.lng + (Math.random()-0.5)*0.01); },
+        { enableHighAccuracy:true, timeout:4000 }
+      );
+    } else {
+      place(CENTER.lat, CENTER.lng);
+    }
+  }
+
+  function lookupDraftAddress(lat,lng){
+    document.getElementById('gpsAddress').textContent = 'Looking up address…';
+    reverseGeocode(lat, lng, function(addr){
+      state.draft.address = addr;
+      document.getElementById('gpsAddress').textContent = addr || '';
+    });
+  }
+
+  wireSearchBar('stepSearchInput','stepSearchDropdown','stepSearchClear', function(lat,lng,address){
+    state.draft.lat = lat; state.draft.lng = lng; state.draft.address = address;
+    document.getElementById('gpsCoords').textContent = lat.toFixed(5)+', '+lng.toFixed(5);
+    document.getElementById('gpsAddress').textContent = address;
+    document.getElementById('gpsStatus').textContent = 'Location set from search';
+    document.getElementById('gpsStatus').className = 'gps-status ok';
+    initMiniMap(lat,lng);
+    validateStep();
+  });
+
+  function initMiniMap(lat,lng){
+    var el = document.getElementById('miniMap');
+    if (!miniMap){
+      var mapDiv = document.createElement('div');
+      mapDiv.style.position='absolute'; mapDiv.style.inset='0';
+      el.insertBefore(mapDiv, el.firstChild);
+      miniMap = L.map(mapDiv, { zoomControl:false, attributionControl:false, dragging:true }).setView([lat,lng],17);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(miniMap);
+      miniMarker = L.marker([lat,lng], {
+        draggable:true,
+        icon: L.divIcon({ className:'', html:'<div class="pin"><div class="pin-body" style="background:#E8590C;">'+iconOther()+'</div><div class="pin-ring" style="background:#E8590C;"></div></div>', iconSize:[30,38], iconAnchor:[15,34] })
+      }).addTo(miniMap);
+      miniMarker.on('dragend', function(){
+        var p = miniMarker.getLatLng();
+        state.draft.lat = p.lat; state.draft.lng = p.lng;
+        document.getElementById('gpsCoords').textContent = p.lat.toFixed(5)+', '+p.lng.toFixed(5);
+        lookupDraftAddress(p.lat, p.lng);
+      });
+      setTimeout(function(){ miniMap.invalidateSize(); }, 100);
+    } else {
+      miniMap.setView([lat,lng],17);
+      miniMarker.setLatLng([lat,lng]);
+      setTimeout(function(){ miniMap.invalidateSize(); }, 50);
+    }
+  }
+
+  // --- Step 3: category + severity + description ---
+  var catGrid = document.getElementById('catGrid');
+  function buildCatGrid(){
+    catGrid.innerHTML = '';
+    CATEGORIES.forEach(function(c){
+      var btn = document.createElement('div');
+      btn.className = 'cat-btn';
+      btn.innerHTML = '<div class="ci" style="background:'+c.color+'33;">'+c.icon+'</div>'+c.label;
+      btn.addEventListener('click', function(){
+        state.draft.cat = c.id;
+        Array.prototype.forEach.call(catGrid.children, function(b){ b.classList.remove('sel'); });
+        btn.classList.add('sel');
+        validateStep();
+      });
+      catGrid.appendChild(btn);
+    });
+  }
+  var sevRow = document.getElementById('sevRow');
+  function buildSevRow(){
+    sevRow.innerHTML = '';
+    SEVERITIES.forEach(function(s){
+      var b = document.createElement('div');
+      b.className = 'sev-btn';
+      b.textContent = s;
+      b.addEventListener('click', function(){
+        state.draft.severity = s;
+        Array.prototype.forEach.call(sevRow.children, function(x){ x.classList.remove('sel'); });
+        b.classList.add('sel');
+        validateStep();
+      });
+      sevRow.appendChild(b);
+    });
+  }
+  document.getElementById('descInput').addEventListener('input', function(e){ state.draft.desc = e.target.value; });
+
+  // --- Step 4: review ---
+  function fillReview(){
+    document.getElementById('reviewPhoto').src = state.draft.photo;
+    document.getElementById('reviewCat').textContent = catInfo(state.draft.cat).label;
+    document.getElementById('reviewSev').textContent = state.draft.severity;
+    document.getElementById('reviewLoc').textContent = state.draft.address || (state.draft.lat.toFixed(5)+', '+state.draft.lng.toFixed(5));
+    document.getElementById('reviewDesc').textContent = state.draft.desc ? state.draft.desc : '—';
+  }
+
+  function submitReport(){
+    var report = {
+      id: genId(),
+      cat: state.draft.cat,
+      lat: state.draft.lat,
+      lng: state.draft.lng,
+      address: state.draft.address,
+      severity: state.draft.severity,
+      desc: state.draft.desc,
+      status: 'submitted',
+      photo: state.draft.photo,
+      time: Date.now(),
+      mine: true
+    };
+    reports.unshift(report);
+    renderMarkers();
+    addNotification({
+      type:'submitted',
+      title: catInfo(report.cat).label + ' report filed',
+      msg: 'Your ticket #'+report.id+' was received and is awaiting review.',
+      time: Date.now(),
+      unread: false
+    });
+    showConfirmation(report);
+  }
+
+  /* ---------------------------------------------------------
+     CONFIRMATION TICKET
+  --------------------------------------------------------- */
+  function showConfirmation(r){
+    var c = catInfo(r.cat);
+    document.getElementById('tkId').textContent = 'TICKET #' + r.id;
+    document.getElementById('tkTitle').innerHTML = c.label + '<br>reported';
+    document.getElementById('tkPhoto').src = r.photo;
+    document.getElementById('tkCat').textContent = c.label;
+    document.getElementById('tkSev').textContent = r.severity;
+    document.getElementById('tkCoords').textContent = r.address || (r.lat.toFixed(5)+', '+r.lng.toFixed(5));
+    document.getElementById('tkTime').textContent = new Date(r.time).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+    showView('view-confirm');
+  }
+  document.getElementById('confirmToMap').addEventListener('click', function(){ showView('view-map'); });
+  document.getElementById('confirmToTickets').addEventListener('click', function(){ showView('view-tickets'); });
+
+  /* ---------------------------------------------------------
+     TICKETS LIST
+  --------------------------------------------------------- */
+  function renderTicketsList(){
+    var wrap = document.getElementById('ticketsScroll');
+    var sorted = reports.slice().sort(function(a,b){ return b.time-a.time; });
+    document.getElementById('ticketCountLabel').textContent = sorted.length + ' filed';
+    var badge = document.getElementById('ticketBadge');
+    if (sorted.length){ badge.style.display='flex'; badge.textContent = sorted.length>99?'99+':sorted.length; }
+
+    if (!sorted.length){
+      wrap.innerHTML = '<div class="empty-state"><h3>No tickets yet</h3><p>Reports you file will show up here with live status updates from the city.</p></div>';
+      return;
+    }
+    wrap.innerHTML = '';
+    sorted.forEach(function(r){
+      var c = catInfo(r.cat), s = statusInfo(r.status);
+      var el = document.createElement('div');
+      el.className = 'stub';
+      el.innerHTML =
+        '<img class="stub-img" src="'+r.photo+'">' +
+        '<div class="stub-body">' +
+          '<div class="stub-top"><div class="stub-cat">'+c.label+'</div>' +
+          '<div class="status-badge" style="background:'+s.color+'22; color:'+s.color+';">'+s.label+'</div></div>' +
+          '<div class="stub-meta">#'+r.id+' · '+timeAgo(r.time)+' · '+r.severity+(r.address ? ' · '+r.address : '')+'</div>' +
+          '<div class="stub-desc">'+(r.desc || 'No additional notes provided.')+'</div>' +
+        '</div>';
+      el.addEventListener('click', function(){ showConfirmation(r); });
+      wrap.appendChild(el);
+    });
+  }
+
+  /* ---------------------------------------------------------
+     TOAST
+  --------------------------------------------------------- */
+  var toastTimer;
+  function showToast(msg){
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2200);
+  }
+
+  /* ---------------------------------------------------------
+     CLOCK
+  --------------------------------------------------------- */
+  function tickClock(){
+    var d = new Date();
+    var h = d.getHours()%12; if(h===0) h=12;
+    var m = d.getMinutes().toString().padStart(2,'0');
+    document.getElementById('clock').textContent = h+':'+m;
+  }
+  tickClock(); setInterval(tickClock, 30000);
+
+  /* ---------------------------------------------------------
+     INIT
+  --------------------------------------------------------- */
+  renderMarkers();
+  updateBellDots();
+
+})();
+</script>
+</body>
+</html>
